@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How I reverse engineered Primal Rage and made it run natively again</title>
+  <meta name="description" content="A field report: how the 1995 DOS fighting game Primal Rage was taken apart with Ghidra, rewritten in C and checked against the original.">
+  <meta name="author" content="Felipe dos Santos">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#141a26">
+  <link rel="canonical" href="https://felipe-dos-santos81.github.io/primal-rage-re/">
+  <link rel="alternate" hreflang="en" href="https://felipe-dos-santos81.github.io/primal-rage-re/">
+  <link rel="alternate" hreflang="pt-BR" href="https://felipe-dos-santos81.github.io/primal-rage-re/pt-br/">
+  <link rel="alternate" hreflang="x-default" href="https://felipe-dos-santos81.github.io/primal-rage-re/">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+
+  <meta property="og:type" content="article">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="pt_BR">
+  <meta property="og:site_name" content="Primal Rage / RE">
+  <meta property="og:title" content="How I reverse engineered Primal Rage and made it run natively again">
+  <meta property="og:description" content="There was no source code, only a 1995 DOS program. All 759 of the game's own functions now run as C.">
+  <meta property="og:url" content="https://felipe-dos-santos81.github.io/primal-rage-re/">
+  <meta property="og:image" content="https://felipe-dos-santos81.github.io/primal-rage-re/assets/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Primal Rage, reverse engineered: Talon fights Chaos on the ice stage.">
+  <meta property="article:published_time" content="2026-12-29">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;600;700;800&amp;family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&amp;family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,400;1,7..72,500&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the article</a>
+  <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+
+  <header class="site-header" id="top">
+    <div class="header-inner">
+      <a class="wordmark" href="#top" aria-label="Primal Rage RE, back to top">
+        <span class="wordmark-mark" aria-hidden="true"><i></i><i></i></span>
+        <span class="wordmark-text">PRIMAL RAGE <span>/</span> RE</span>
+      </a>
+      <div class="header-meta">
+        <nav class="lang-switch" aria-label="Language">
+          <a href="./" hreflang="en" lang="en" aria-current="page">EN</a>
+          <a href="pt-br/" hreflang="pt-BR" lang="pt-BR">PT</a>
+        </nav>
+        <a class="gh-link" href="https://github.com/felipe-dos-santos81/primal-rage-re" target="_blank" rel="noopener noreferrer">
+          GitHub
+          <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3 9L9 3M9 3H4.5M9 3V7.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="title">
+      <div class="hero-inner">
+        <h1 id="title">How I reverse engineered <span class="h1-accent">Primal Rage</span> and made it run natively again</h1>
+        <p class="deck">There was no source code, only a DOS program from 1995. I took it apart, rewrote it in C, and checked the result against the original.</p>
+        <p class="byline">By Felipe dos Santos, December 29, 2026</p>
+
+        <figure class="frame-ruler" aria-labelledby="ruler-caption">
+          <figcaption class="ruler-top" id="ruler-caption">Functions rewritten in C</figcaption>
+          <div class="ruler-row ruler-row--all">
+            <div class="ruler-label"><span class="ruler-when">Whole program</span><span class="fps-pair"><strong class="fps-num">66</strong> <span class="fps-unit">%</span></span></div>
+            <div class="ruler-track" role="img" aria-label="Whole program: 798 of 1,203 functions rewritten. The other 405 are DOS, compiler and sound-library code.">
+              <div class="bar bar--all" aria-hidden="true"><div class="bar-seg bar-seg--ported"><span>798 rewritten</span></div><div class="bar-seg bar-seg--rest"><span>405 DOS and libraries</span></div></div>
+            </div>
+          </div>
+          <div class="ruler-row ruler-row--game">
+            <div class="ruler-label"><span class="ruler-when">The game itself</span><span class="fps-pair"><strong class="fps-num">100</strong> <span class="fps-unit">%</span></span></div>
+            <div class="ruler-track" role="img" aria-label="The game's own code: all 759 functions rewritten.">
+              <div class="bar bar--game" aria-hidden="true"><div class="bar-seg bar-seg--ported"><span>759 of 759</span></div></div>
+            </div>
+          </div>
+          <div class="ruler-axis" aria-hidden="true"><span></span><div class="axis-scale"><span style="left:0">0</span><span style="left:33.25%">400</span><span style="left:66.5%">800</span><span style="left:100%">1,203</span></div></div>
+          <ul class="ruler-key" aria-hidden="true"><li class="key-ported">Rewritten in C</li><li class="key-rest">DOS and libraries</li></ul>
+          <p class="ruler-source">The 405 other functions belong to the 1995 compiler, DOS and the sound library. Modern system libraries and SDL3 do their job now.</p>
+        </figure>
+      </div>
+    </section>
+
+    <section class="tldr" id="tldr" aria-labelledby="tldr-title">
+      <div class="tldr-inner">
+        <h2 id="tldr-title">Summary</h2>
+        <div class="tldr-grid">
+          <div class="tldr-item">
+            <h3>Problem</h3>
+            <p>Primal Rage for PC is a DOS game from 1995, often listed as abandonware. It needs an emulator to run today, and I had no source code to build a modern version from.</p>
+          </div>
+          <div class="tldr-item">
+            <h3>Approach</h3>
+            <p>I turned the program back into readable code with Ghidra and rewrote it in C, one function at a time. Then I compared the new version with the original: its pictures, its memory and its music commands.</p>
+          </div>
+          <div class="tldr-item">
+            <h3>Result</h3>
+            <p>The game is playable from start to finish in a normal window. That includes one and two players, every mode, saves, music and all seven endings.</p>
+          </div>
+        </div>
+        <p class="tldr-scope"><strong>Scope:</strong> the PC/DOS release only. No game files are included or linked here. You need your own copy to play.</p>
+      </div>
+    </section>
+
+    <div class="page-grid">
+      <aside class="rail">
+        <nav class="toc" aria-label="Contents">
+          <ol>
+            <li><a href="#tldr">Summary</a></li>
+            <li><a href="#problem">Why it was hard</a></li>
+            <li><a href="#steps">How it was done</a></li>
+            <li><a href="#roles">Who did what</a></li>
+            <li><a href="#result">Results</a></li>
+            <li><a href="#captures">Captures</a></li>
+            <li><a href="#conclusion">Conclusion</a></li>
+            <li><a href="#tools">Try it</a></li>
+          </ol>
+        </nav>
+      </aside>
+
+      <article class="article">
+        <section class="section" id="problem" aria-labelledby="problem-title">
+          <h2 id="problem-title">Why it was hard</h2>
+          <p>A finished program does not contain the code its authors wrote. It holds only processor instructions, with no function names, no comments and no explanation.</p>
+          <p>Primal Rage also comes from an unusual time. It runs in 32-bit mode on top of DOS through a helper called <strong>DOS/4GW</strong>, and it talks directly to the video card, timer, joystick port and sound card. Modern systems do not let a program do that.</p>
+
+          <div class="table-wrap">
+            <table class="data-table table--measure">
+              <caption>What I started with</caption>
+              <tbody>
+                <tr><th scope="row">Program</th><td>PRAGE.EXE, 1,276,013 bytes</td></tr>
+                <tr><th scope="row">Format</th><td>32-bit DOS/4GW Linear Executable</td></tr>
+                <tr><th scope="row">Compiler</th><td>WATCOM C/C++32</td></tr>
+                <tr><th scope="row">Functions</th><td>1,203</td></tr>
+                <tr><th scope="row">Graphics</th><td>18,202 sprite records in 69 files</td></tr>
+                <tr><th scope="row">Screen</th><td>320&times;200</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Details that caused trouble</h3>
+          <dl class="kit">
+            <div class="kit-row"><dt>Addresses</dt><dd>DOS/4GW corrects the addresses in the program as it loads. Read straight from the file, many of them point to the wrong place.</dd></div>
+            <div class="kit-row"><dt>Timing</dt><dd>The game updates about 60 times per second, but the recordings run at about 70. One recorded picture can hold parts of two game frames.</dd></div>
+            <div class="kit-row"><dt>Old bugs</dt><dd>One finishing move reads from memory address 0 by mistake. DOS keeps data there, and the move depends on it, so the new version supplies the same values.</dd></div>
+          </dl>
+        </section>
+
+        <section class="section" id="steps" aria-labelledby="steps-title">
+          <h2 id="steps-title">How it was done</h2>
+          <p>One rule guided every step: never guess a number. Each value had to come from the program's own bytes or from a recording of the original game.</p>
+
+          <ol class="steps">
+            <li class="step">
+              <h3>Turn the program into readable code</h3>
+              <p><strong>Ghidra</strong> is a free tool that converts processor instructions into something close to C. With an add-on for this file format, it loaded <code>PRAGE.EXE</code> and corrected its addresses. I exported the result, along with lists of functions, text and calls.</p>
+              <div class="code-block">
+                <button class="copy-btn" type="button" data-copy-target="code-ghidra" hidden>Copy</button>
+                <pre><code id="code-ghidra">make re-decompile
+make re-analyze</code></pre>
+              </div>
+            </li>
+            <li class="step">
+              <h3>Decode the game files</h3>
+              <p>Next came the data: <code>INDEX</code> lists the game's resources, the <code>S16*.GRA</code> files hold the graphics, and the intro movies use the Smacker format. Small Python tools read the first two. The sprite decoder reads 18,201 of the 18,202 records exactly.</p>
+              <div class="code-block">
+                <button class="copy-btn" type="button" data-copy-target="code-files" hidden>Copy</button>
+                <pre><code id="code-files">make re-info
+make re-extract</code></pre>
+              </div>
+            </li>
+            <li class="step">
+              <h3>Rewrite it in C, one function at a time</h3>
+              <p>Each original function became one C function, labelled with its original address. The game's data also stays at its original addresses, inside one large block of memory. That makes the old and new versions easy to compare at any moment.</p>
+              <p>This is one of the smallest: the clock tick. The original is two instructions.</p>
+              <div class="code-block">
+                <pre><code><span class="comment">; original, at 0x2D62C</span>
+inc dword [0x105D88]
+ret
+
+<span class="comment">/* the same function in C */</span>
+void config_isr_tick(void)
+{
+    DSD(DS_00105D88)++;
+}</code></pre>
+              </div>
+            </li>
+            <li class="step">
+              <h3>Replace the DOS parts</h3>
+              <p>The game logic never needs to know that DOS is gone. <strong>SDL3</strong>, a library used by many modern games, now handles the window, keyboard, gamepad and audio. A software version of the old FM sound chip plays the original music.</p>
+            </li>
+            <li class="step">
+              <h3>Record the original and compare</h3>
+              <p>I ran the original in <strong>DOSBox-X</strong>, a DOS emulator, with scripted key presses. Each recording saves the pictures, the state of the game and the commands sent to the music chip. The new version then replays the same key presses, and scripts report the first difference.</p>
+              <p>That first difference is the next bug to fix. The game's demo fight was matched this way, a few frames at a time.</p>
+              <div class="code-block">
+                <button class="copy-btn" type="button" data-copy-target="code-capture" hidden>Copy</button>
+                <pre><code id="code-capture">make gp-capture scenario=gp-twop
+make gp-replay scenario=gp-twop</code></pre>
+              </div>
+            </li>
+            <li class="step">
+              <h3>Run old and new code side by side</h3>
+              <p>Recordings only cover what happens on screen. For everything else, a tool runs the original instructions in a processor emulator, runs the C version with the same input, and compares the memory each one leaves behind.</p>
+              <p>To prove the check itself works, the tool also plants 14,993 small bugs in the C code. It has to catch every one, and it does.</p>
+              <div class="code-block">
+                <button class="copy-btn" type="button" data-copy-target="code-diff" hidden>Copy</button>
+                <pre><code id="code-diff">make diff-verify</code></pre>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <section class="section" id="roles" aria-labelledby="roles-title">
+          <h2 id="roles-title">Who did what</h2>
+          <div class="roles">
+            <div>
+              <h3>The AI models' part</h3>
+              <ul>
+                <li>Helped read the decompiled code and rewrite it in C</li>
+                <li>Helped write the recording, comparison and test tools</li>
+                <li>Helped trace each difference back to an original instruction</li>
+                <li>Claude models are credited in 1,536 of the project's 2,543 commits, as of November 7, 2026</li>
+              </ul>
+            </div>
+            <div>
+              <h3>My part</h3>
+              <ul>
+                <li>Supplied the game files</li>
+                <li>Set the rules: original bytes over guesses, and every gap written down</li>
+                <li>Decided what to work on and what to accept</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="result" aria-labelledby="result-title">
+          <h2 id="result-title">Results</h2>
+          <div class="table-wrap">
+            <table class="data-table table--result">
+              <caption>State of the project on November 4, 2026</caption>
+              <thead>
+                <tr><th scope="col">Check</th><th scope="col">Total</th><th scope="col">Done</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">The game's own functions rewritten</th><td data-label="Total">759</td><td data-label="Done">759</td></tr>
+                <tr><th scope="row">Side-by-side function checks passed</th><td data-label="Total">1,033</td><td data-label="Done">1,033</td></tr>
+                <tr><th scope="row">Planted bugs caught</th><td data-label="Total">14,993</td><td data-label="Done">14,993</td></tr>
+                <tr><th scope="row">Recordings of the original</th><td data-label="Total">47</td><td data-label="Done">46</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Getting here took seven weeks, from September 16 to November 4, 2026.</p>
+
+          <h3>What is not proven</h3>
+          <p>Playable does not mean every detail is proven. The missing recording is a single-player match won by fighting alone, with no help from the test tools. Music is checked as commands sent to the sound chip, not as the sound you hear.</p>
+          <p>Every known limit is written down, with its evidence, in the <a href="https://github.com/felipe-dos-santos81/primal-rage-re/blob/main/docs/superpowers/specs/2026-10-30-final-claims.md">list of final claims</a>.</p>
+        </section>
+
+        <section class="section captures" id="captures" aria-labelledby="captures-title">
+          <h2 id="captures-title">Captures</h2>
+          <p><strong>This is the new version, not the original in an emulator.</strong> It replays the key presses from a recorded two-player round, Talon against Chaos. The clip runs at 60 Hz and has no sound.</p>
+          <div class="reel" data-reel>
+            <div class="reel-stage">
+              <video class="reel-video" controls preload="metadata" playsinline width="640" height="400" poster="assets/still-01-hit.png" src="gameplay.mp4" aria-label="Talon fights Chaos on the ice stage, up to the knockout">
+                Your browser cannot play this video. <a href="gameplay.mp4">Download the clip</a>.
+              </video>
+            </div>
+            <div class="reel-side">
+              <div class="reel-side-head">
+                <span class="mono-label">Moments</span>
+                <span class="reel-count">20 seconds</span>
+              </div>
+              <div class="reel-list" role="group" aria-label="Jump to a moment in the clip">
+                <button class="reel-btn" type="button" aria-pressed="true" data-time="0"
+                  data-description="Talon lands the first hits while the worshippers watch.">
+                  <span class="reel-num" aria-hidden="true">01</span>
+                  <span class="reel-text"><span class="reel-title">First hits</span></span>
+                </button>
+                <button class="reel-btn" type="button" aria-pressed="false" data-time="13"
+                  data-description="Talon jumps and kicks Chaos.">
+                  <span class="reel-num" aria-hidden="true">02</span>
+                  <span class="reel-text"><span class="reel-title">Jump kick</span></span>
+                </button>
+                <button class="reel-btn" type="button" aria-pressed="false" data-time="18"
+                  data-description="The last hit empties Chaos's health bar, and the game announces Total Domination.">
+                  <span class="reel-num" aria-hidden="true">03</span>
+                  <span class="reel-text"><span class="reel-title">Knockout</span></span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <p class="reel-caption"><span class="reel-caption-label">Now showing:</span><span id="reel-caption-text">Talon lands the first hits while the worshippers watch.</span></p>
+          <h3 class="capture-subhead">Stills <span>Select an image to enlarge it</span></h3>
+
+          <div class="settings-strip" data-gallery>
+            <a class="shot" href="assets/still-01-hit.png" target="_blank" rel="noopener"
+              data-title="A hit on the ice stage"
+              data-caption="Fighters, worshippers, bird, blood and mountains are separate sprites, drawn in the original order.">
+              <span class="shot-frame">
+                <img src="assets/still-01-hit.png" width="640" height="400" loading="lazy" alt="Talon hits Chaos, who crouches under a burst of blood, with worshippers standing behind them.">
+                <span class="shot-zoom" aria-hidden="true">Open</span>
+              </span>
+              <span class="shot-meta"><span class="shot-num">01</span><span class="shot-title">A hit on the ice stage</span></span>
+            </a>
+            <a class="shot" href="assets/still-02-kick.png" target="_blank" rel="noopener"
+              data-title="Jump kick"
+              data-caption="Talon's jump kick connects, and Chaos reacts.">
+              <span class="shot-frame">
+                <img src="assets/still-02-kick.png" width="640" height="400" loading="lazy" alt="Talon in mid-air, kicking Chaos in the head.">
+                <span class="shot-zoom" aria-hidden="true">Open</span>
+              </span>
+              <span class="shot-meta"><span class="shot-num">02</span><span class="shot-title">Jump kick</span></span>
+            </a>
+            <a class="shot" href="assets/still-03-ko.png" target="_blank" rel="noopener"
+              data-title="Total Domination"
+              data-caption="The end of the round, as Chaos's health runs out.">
+              <span class="shot-frame">
+                <img src="assets/still-03-ko.png" width="640" height="400" loading="lazy" alt="The words Total Domination above Talon and the defeated Chaos.">
+                <span class="shot-zoom" aria-hidden="true">Open</span>
+              </span>
+              <span class="shot-meta"><span class="shot-num">03</span><span class="shot-title">Total Domination</span></span>
+            </a>
+          </div>
+        </section>
+
+        <section class="section" id="conclusion" aria-labelledby="conclusion-title">
+          <h2 id="conclusion-title">Conclusion</h2>
+          <p class="pullquote">The original game was the only document I needed.</p>
+          <p>The rewriting was only half of the work. The other half was building ways to ask the original program a question and get an exact answer. Once those existed, each bug became a first difference to find and explain.</p>
+          <p>The same approach can work for other old programs: read the code, keep the original layout, record the real thing, and compare everything.</p>
+        </section>
+
+        <section class="section" id="tools" aria-labelledby="tools-title">
+          <h2 id="tools-title">Try it</h2>
+          <p>The easiest way is the <a href="https://github.com/felipe-dos-santos81/primal-rage-re/releases/latest">latest release</a> for Windows, Linux or macOS. On first launch, it asks for the folder with your own copy of the game.</p>
+          <p>To build it yourself, you also need CMake, SDL3 and Python 3. Download the project:</p>
+          <div class="code-block">
+            <button class="copy-btn" type="button" data-copy-target="code-clone" hidden>Copy</button>
+            <pre><code id="code-clone">git clone https://github.com/felipe-dos-santos81/primal-rage-re
+cd primal-rage-re
+mkdir -p data/game/C</code></pre>
+          </div>
+          <p>Copy <code>PRAGE.EXE</code>, <code>INDEX</code>, the <code>S16*.GRA</code> files and the sound drivers into <code>data/game/C/</code>. Then build and play. Press Esc to quit.</p>
+          <div class="code-block">
+            <button class="copy-btn" type="button" data-copy-target="code-run" hidden>Copy</button>
+            <pre><code id="code-run">make deps
+make build
+make run</code></pre>
+          </div>
+
+          <h3>Tools used</h3>
+          <dl class="kit">
+            <div class="kit-row"><dt>Reading the program</dt><dd>Ghidra 12.2 with <code>ghidra-lx-loader</code>, and Python with Capstone</dd></div>
+            <div class="kit-row"><dt>Recording it</dt><dd>DOSBox-X</dd></div>
+            <div class="kit-row"><dt>Checking the C code</dt><dd>Unicorn, a processor emulator, and the project's own test tools</dd></div>
+            <div class="kit-row"><dt>Running the game</dt><dd>C, CMake, SDL3 and the <code>opal</code> FM synthesiser</dd></div>
+            <div class="kit-row"><dt>AI partners</dt><dd>DeepSeek V4.1 Flash 1412 and Anthropic's Claude models</dd></div>
+          </dl>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <a class="wordmark" href="#top" aria-label="Primal Rage RE, back to top">
+          <span class="wordmark-mark" aria-hidden="true"><i></i><i></i></span>
+          <span class="wordmark-text">PRIMAL RAGE <span>/</span> RE</span>
+        </a>
+        <p>An independent field report on reverse engineering Primal Rage for DOS.</p>
+      </div>
+      <div class="footer-meta">
+        <span class="mono-label">Project files</span>
+        <a href="https://github.com/felipe-dos-santos81/primal-rage-re" target="_blank" rel="noopener noreferrer">GitHub repository <span aria-hidden="true">&#8599;</span></a>
+        <a href="https://github.com/felipe-dos-santos81/primal-rage-re/blob/main/port/RE_GUIDE.md" target="_blank" rel="noopener noreferrer">Technical guide <span aria-hidden="true">&#8599;</span></a>
+        <a href="https://github.com/felipe-dos-santos81/primal-rage-re/blob/main/docs/FORMATS.md" target="_blank" rel="noopener noreferrer">File formats <span aria-hidden="true">&#8599;</span></a>
+      </div>
+      <div class="footer-meta">
+        <span class="mono-label">Notes</span>
+        <p>Figures from November 4, 2026.<br>No game files are included.</p>
+      </div>
+    </div>
+    <div class="footer-base">
+      <p>Independent work. Not affiliated with or endorsed by the game's rights holders, DeepSeek or Anthropic.</p>
+      <a href="#top">Back to top <span aria-hidden="true">&#8593;</span></a>
+    </div>
+  </footer>
+
+  <dialog class="lightbox" id="capture-lightbox" aria-labelledby="lightbox-title">
+    <div class="lightbox-shell">
+      <div class="lightbox-top">
+        <span class="mono-label">Stills</span>
+        <div class="lightbox-controls">
+          <button class="lightbox-btn lightbox-prev" type="button" aria-label="Previous still">&larr; Previous</button>
+          <span class="lightbox-count" id="lightbox-count">1 / 3</span>
+          <button class="lightbox-btn lightbox-next" type="button" aria-label="Next still">Next &rarr;</button>
+          <button class="lightbox-btn lightbox-close" type="button" aria-label="Close the image viewer">Close &times;</button>
+        </div>
+      </div>
+      <figure class="lightbox-figure">
+        <div class="lightbox-stage">
+          <img id="lightbox-image" src="assets/still-01-hit.png" alt="" width="640" height="400">
+        </div>
+        <figcaption class="lightbox-caption">
+          <strong id="lightbox-title">A hit on the ice stage</strong>
+          <span id="lightbox-caption-text"></span>
+        </figcaption>
+      </figure>
+    </div>
+  </dialog>
+
+  <script src="main.js" defer></script>
+</body>
+</html>

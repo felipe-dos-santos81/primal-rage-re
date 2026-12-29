@@ -5,6 +5,9 @@
 TALON vs CHAOS, a two-player round through the KO, rendered from the port's
 replay of a DOSBox-X capture ([full 60 Hz clip](docs/gameplay.mp4)).
 
+**How it was done:** read the [illustrated article](https://felipe-dos-santos81.github.io/primal-rage-re/)
+([em português](https://felipe-dos-santos81.github.io/primal-rage-re/pt-br/)).
+
 A reverse engineering of **Primal Rage**'s PC/DOS release (Time Warner
 Interactive / Probe Software, 1995) and a native **SDL3 port** that runs the
 original game data. The port reimplements `PRAGE.EXE`'s engine in C over a flat
